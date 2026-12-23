@@ -29,7 +29,7 @@
   .stat { margin-left: 14px; font-size: 13px; color: #bbf7d0; white-space: nowrap; }
   .stat b { display: block; font-size: 16px; color: #fff; line-height: 1.15; font-variant-numeric: tabular-nums; }
   #dealChip { margin-left: auto; background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.3); color: #fde68a;
-    border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 700; cursor: pointer; min-height: 36px; white-space: nowrap; }
+    border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 700; min-height: 36px; white-space: nowrap; display: flex; align-items: center; }
   @media (max-width: 430px) { .stat { margin-left: 9px; font-size: 11px; } .stat b { font-size: 14px; } #playerChip { font-size: 13px; padding-right: 9px; } }
 
   /* ---------- slots row ---------- */
@@ -139,8 +139,6 @@
   .lbEmpty { color: #6b7280; font-size: 13px; text-align: center; padding: 10px 0; }
   .lbNote { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 8px 10px;
     font-size: 12px; line-height: 1.5; margin-top: 10px; }
-  #dealInput { width: 100%; font-size: 20px; text-align: center; padding: 10px; border: 2px solid #bbf7d0; border-radius: 12px;
-    font-family: inherit; color: #14532d; }
   @media (max-height: 780px) {
     .facePick { width: 64px; margin: 3px; padding: 4px 2px 3px; }
     .facePick img { width: 46px; height: 46px; }
@@ -161,7 +159,7 @@
     <div class="stat">時間<b id="statTime">0:00</b></div>
     <div class="stat">步數<b id="statMoves">0</b></div>
     <div class="stat">已收<b id="statHome">0/52</b></div>
-    <button id="dealChip" type="button">局號 #—</button>
+    <div id="dealChip">簡單 · 保證有解</div>
   </div>
 
   <div id="slotsWrap">
@@ -217,19 +215,6 @@
   </div>
 </div>
 
-<!-- deal number -->
-<div class="overlay" id="dealOverlay">
-  <div class="sheet" style="max-width:380px">
-    <h2>挑戰指定局號</h2>
-    <p class="sub">輸入 1–99999 的局號，跟家人玩同一局比速度。<br/>每一局都是簡單局，保證有解、不會死局。</p>
-    <input id="dealInput" type="number" inputmode="numeric" min="1" max="99999" />
-    <div class="sheetBtns">
-      <button id="btnDealNo" type="button">取消</button>
-      <button id="btnDealYes" type="button" class="primary">開始這局</button>
-    </div>
-  </div>
-</div>
-
 <!-- dead end / unsolvable -->
 <div class="overlay" id="deadOverlay">
   <div class="sheet" style="max-width:400px">
@@ -258,7 +243,7 @@
       <p><b>操作：</b>點一下牌選取（合法位置會亮黃框），再點目的地移動。再點一次已選的牌，會自動移到最好的位置（完成堆優先）。如果點到不能移的地方，選取會取消，並在下方說明不能移的原因；點另一張可搬的牌則會改選那張。</p>
       <p><b>簡單局：</b>每一局發牌前都先用求解器驗證過，保證有解。「提示」也是求解器算出的下一步。</p>
       <p><b>自動收牌：</b>只自動收「安全的牌」——A、2 一定自動收；其他牌要等到異色小 1 點的牌也快收完、不再需要它當底座接牌時，才會自動往上收（收的時候會閃兩下、飛上去、再閃一下）。所以有時能收的牌會先留在牌桌上，那是留著當底座用的，不是壞掉；想先收也可以自己點它往上。可在牌桌上方開關自動收牌。</p>
-      <p><b>成績紀錄：</b>完成一局後，成績會存到伺服器排行榜，全家人都看得到。</p>
+      <p><b>成績紀錄：</b>完成一局後，成績和開始玩的時間會存到伺服器排行榜，全家人都看得到誰幾點開始玩的。</p>
     </div>
     <div class="rankLegend" id="rankLegend2"></div>
     <div class="sheetBtns"><button id="btnHelpClose" type="button" class="primary">知道了</button></div>
@@ -273,8 +258,8 @@
     <div class="winStats">
       <div><b id="winTime">0:00</b><span>時間</span></div>
       <div><b id="winMoves">0</b><span>步數</span></div>
-      <div><b id="winDeal">#0</b><span>局號</span></div>
     </div>
+    <p class="sub" id="winWhen" style="margin:6px 0 2px"></p>
     <div id="winNote"></div>
     <div class="sheetBtns">
       <button id="btnWinBoard" type="button">排行榜</button>
@@ -304,10 +289,25 @@
   function faceSrc(rank) { return faceSrcForPerson(personIdForRank(rank)); }
   function $(id) { return document.getElementById(id); }
   function fmtTime(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+  /* Played date/time in Asia/Taipei (UTC+8, no DST), e.g. 12/23 20:57;
+     includes the year when it is not the current Taipei year. */
+  function fmtPlayedAt(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var t = new Date(d.getTime() + 8 * 3600 * 1000);
+    var now = new Date(Date.now() + 8 * 3600 * 1000);
+    var hh = t.getUTCHours(), mm = t.getUTCMinutes();
+    var out = (t.getUTCMonth() + 1) + '/' + t.getUTCDate() + ' ' +
+      (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+    if (t.getUTCFullYear() !== now.getUTCFullYear()) out = t.getUTCFullYear() + '/' + out;
+    return out;
+  }
 
   /* ---------------- state ---------------- */
   var state = null;        /* {cols:[8 arrays], free:[4], found:[4 counts]} */
   var dealNo = 0, moves = 0, seconds = 0, started = false, won = false, savedWin = false;
+  var gameStartedAt = null; /* Date of the first move, when the timer starts */
   var history = [];
   var selected = null;     /* {type:'col'|'free', index, start} */
   var hintMark = null;     /* {srcType,srcIndex,srcStart,destType,destIndex} */
@@ -518,9 +518,9 @@
   function newGame(no) {
     dealNo = no;
     state = genEasyDeal(no);
-    moves = 0; seconds = 0; started = false; won = false; savedWin = false; winSaveState = '';
+    moves = 0; seconds = 0; started = false; won = false; savedWin = false; winSaveState = ''; gameStartedAt = null;
     history = []; selected = null; hintMark = null;
-    setMsg(player ? player.name + '，第 ' + no + ' 局（簡單，保證有解）開始！點牌選取，再點目的地。' : '');
+    setMsg(player ? player.name + '，簡單局（保證有解）開始！點牌選取，再點目的地。' : '');
     render();
   }
   function randomDeal() {
@@ -579,7 +579,7 @@
     }
     pushHistory();
     moves++;
-    if (!started) started = true;
+    if (!started) { started = true; gameStartedAt = new Date(); }
     if (dest.type === 'found') {
       /* manual move home: same flash -> fly -> flash as auto-collect,
          then any safe auto-collects that follow, one card at a time */
@@ -1050,7 +1050,6 @@
     $('statTime').textContent = fmtTime(seconds);
     $('statMoves').textContent = moves;
     $('statHome').textContent = homeCount() + '/52';
-    $('dealChip').textContent = '局號 #' + dealNo + ' · 簡單';
     $('btnUndo').disabled = !history.length;
     if (player) {
       $('playerName').textContent = player.name;
@@ -1215,7 +1214,7 @@
   });
   $('btnReplay').addEventListener('click', function () {
     if (animating) return;
-    if (moves > 0 && !won) askConfirm('重玩此局？', '回到第 ' + dealNo + ' 局的開局，重新挑戰。', function () { newGame(dealNo); });
+    if (moves > 0 && !won) askConfirm('重玩此局？', '回到這一局的開局，重新挑戰。', function () { newGame(dealNo); });
     else newGame(dealNo);
   });
   $('btnUndo').addEventListener('click', function () {
@@ -1272,7 +1271,7 @@
       }
       if (res.exhausted) {
         setMsg('這局可能無解了，可以復原或重玩此局。');
-        showDead('這局可能無解了', '求解器算過了：目前的牌面走不到完成。復原幾步，或重玩此局（同一局保證有解）。');
+        showDead('這局可能無解了', '求解器算過了：目前的牌面走不到完成。復原幾步，或重玩此局（這一局保證有解）。');
         return;
       }
       /* solver ran out of budget: fall back to the heuristic hint */
@@ -1291,18 +1290,6 @@
   });
   $('btnHelp').addEventListener('click', function () { openOverlay('helpOverlay'); });
   $('btnHelpClose').addEventListener('click', function () { closeOverlay('helpOverlay'); });
-  $('dealChip').addEventListener('click', function () {
-    if (animating) return;
-    $('dealInput').value = dealNo;
-    openOverlay('dealOverlay');
-  });
-  $('btnDealNo').addEventListener('click', function () { closeOverlay('dealOverlay'); });
-  $('btnDealYes').addEventListener('click', function () {
-    var no = parseInt($('dealInput').value, 10);
-    if (!no || no < 1 || no > 99999) { $('dealInput').value = ''; $('dealInput').placeholder = '請輸入 1–99999'; return; }
-    closeOverlay('dealOverlay');
-    newGame(no);
-  });
   $('playerChip').addEventListener('click', function () { if (animating) return; buildFaceGrid(); openOverlay('identityOverlay'); });
 
   /* ---------------- identity ---------------- */
@@ -1397,6 +1384,7 @@
       dealNo: { integerValue: String(rec.dealNo) },
       createdAt: { timestampValue: rec.createdAt }
     } };
+    if (rec.startedAt) body.fields.startedAt = { timestampValue: rec.startedAt };
     var retryDelays = [2000, 5000, 10000];
     function fail(err, n) {
       if (err && err.status === 403) { serverOff = true; winSaveState = 'local'; showWinNote(); return; }
@@ -1442,7 +1430,8 @@
       faceIndex: iv('faceIndex'),
       name: f.name ? f.name.stringValue : '',
       seconds: iv('seconds'), moves: iv('moves'), dealNo: iv('dealNo'),
-      createdAt: f.createdAt ? f.createdAt.timestampValue : ''
+      createdAt: f.createdAt ? f.createdAt.timestampValue : '',
+      startedAt: f.startedAt ? f.startedAt.timestampValue : ''
     };
   }
   function runQuery(field, dir, limit) {
@@ -1511,7 +1500,7 @@
       rec = localRecords[i];
       if (!seen[recordId(rec)]) out.push({
         id: recordId(rec), faceIndex: rec.faceIndex, name: rec.name,
-        seconds: rec.seconds, moves: rec.moves, dealNo: rec.dealNo, createdAt: rec.createdAt
+        seconds: rec.seconds, moves: rec.moves, dealNo: rec.dealNo, createdAt: rec.createdAt, startedAt: rec.startedAt
       });
     }
     return out;
@@ -1520,21 +1509,22 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
-  function lbRow(rec, pos, showDate) {
+  function lbRow(rec, pos) {
     var secs = Math.max(0, parseInt(rec.seconds, 10) || 0);
     var mv = Math.max(0, parseInt(rec.moves, 10) || 0);
-    var dn = Math.max(0, parseInt(rec.dealNo, 10) || 0);
     var personId = rec.faceIndex >= 1 && rec.faceIndex <= 13 ? rec.faceIndex : 1;
-    var date = '';
-    if (showDate && rec.createdAt) {
-      var d = new Date(rec.createdAt);
-      if (!isNaN(d.getTime())) date = (d.getMonth() + 1) + '/' + d.getDate() + ' ';
+    var startIso = rec.startedAt || '';
+    if (!startIso && rec.createdAt && secs > 0) {
+      var est = new Date(new Date(rec.createdAt).getTime() - secs * 1000);
+      if (!isNaN(est.getTime())) startIso = est.toISOString();
     }
+    var played = fmtPlayedAt(startIso);
     return '<div class="lbRow">' +
       (pos ? '<span class="pos">' + pos + '</span>' : '') +
       '<img src="' + faceSrcForPerson(personId) + '" alt="" />' +
       '<span class="who">' + escHtml(rec.name) + '</span>' +
-      '<span class="meta"><b>' + fmtTime(secs) + '</b><br/>' + date + mv + ' 步 · 局號 #' + dn + '</span></div>';
+      '<span class="meta"><b>' + fmtTime(secs) + '</b> · ' + mv + ' 步' +
+      (played ? '<br/>開始 ' + played : '') + '</span></div>';
   }
   function renderLeaderboard(data) {
     var fastest = mergedRecords(data ? data.fastest : []);
@@ -1544,7 +1534,7 @@
     var html = '';
     html += '<div class="lbSec"><h3>最快完成</h3>';
     if (fastest.length) {
-      for (var i = 0; i < Math.min(10, fastest.length); i++) html += lbRow(fastest[i], i + 1, false);
+      for (var i = 0; i < Math.min(10, fastest.length); i++) html += lbRow(fastest[i], i + 1);
     } else html += '<div class="lbEmpty">還沒有人完成過，第一名等你來拿！</div>';
     html += '</div>';
     var bestBy = {}, order = [];
@@ -1552,11 +1542,11 @@
       if (!bestBy[fastest[i].name]) { bestBy[fastest[i].name] = fastest[i]; order.push(fastest[i]); }
     }
     html += '<div class="lbSec"><h3>每人最佳</h3>';
-    if (order.length) { for (i = 0; i < order.length; i++) html += lbRow(order[i], 0, false); }
+    if (order.length) { for (i = 0; i < order.length; i++) html += lbRow(order[i], 0); }
     else html += '<div class="lbEmpty">還沒有紀錄。</div>';
     html += '</div>';
     html += '<div class="lbSec"><h3>最近完成</h3>';
-    if (recent.length) { for (i = 0; i < Math.min(10, recent.length); i++) html += lbRow(recent[i], 0, true); }
+    if (recent.length) { for (i = 0; i < Math.min(10, recent.length); i++) html += lbRow(recent[i], 0); }
     else html += '<div class="lbEmpty">還沒有紀錄。</div>';
     html += '</div>';
     if (serverOff) {
@@ -1637,19 +1627,21 @@
     render();
     setMsg('全部收回家了！🎉');
     confetti();
+    var finishedAt = new Date();
+    var startedAtDate = gameStartedAt || new Date(finishedAt.getTime() - seconds * 1000);
     if (player && !savedWin) {
       savedWin = true;
       saveRecord({
         faceIndex: player.faceIndex, name: player.name,
         seconds: Math.max(1, seconds), moves: moves, dealNo: dealNo,
-        createdAt: new Date().toISOString()
+        createdAt: finishedAt.toISOString(), startedAt: startedAtDate.toISOString()
       });
     }
     $('winTitle').textContent = player ? player.name + ' 全部收回家了！' : '全部收回家了！';
     $('winSub').textContent = '52 張家人牌都回到完成堆了。';
     $('winTime').textContent = fmtTime(seconds);
     $('winMoves').textContent = moves;
-    $('winDeal').textContent = '#' + dealNo;
+    $('winWhen').textContent = '開始時間：' + fmtPlayedAt(startedAtDate.toISOString()) + '（台北時間）';
     showWinNote();
     setTimeout(function () { openOverlay('winOverlay'); }, 900);
   }
