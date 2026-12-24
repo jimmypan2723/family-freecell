@@ -57,9 +57,12 @@
   .card { position: absolute; left: 0; border-radius: 7px; background: #fff; overflow: hidden; cursor: pointer;
     box-shadow: 0 1px 3px rgba(0,0,0,.45); border: 2px solid #1f2937; }
   .card.red { border-color: #dc2626; }
-  .card img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; pointer-events: none; }
+  /* Photo sits in the area BELOW the rank/suit pill (top/height set inline
+     per card size in makeCardEl), face centred in that lower area — the
+     enlarged pill never covers eyes/nose/mouth. */
+  .card img { position: absolute; left: 0; width: 100%; object-fit: cover; object-position: 50% 40%; pointer-events: none; }
   .card .corner { position: absolute; top: 2px; left: 2px; background: rgba(255,255,255,.96); border-radius: 6px;
-    padding: 1px 3px 2px; line-height: 1.05; white-space: nowrap; font-weight: 900; letter-spacing: -0.03em;
+    padding: 0 3px 1px; line-height: 1.05; white-space: nowrap; font-weight: 900; letter-spacing: -0.03em;
     pointer-events: none; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
   .card .corner .rk { display: inline; }
   .card .corner .st { display: inline; margin-left: 1px; }
@@ -904,12 +907,21 @@
     cardH = Math.round(cardW * 1.38);
     var boardH = board.clientHeight || 300;
     if (cardH > boardH * 0.62) { cardH = Math.floor(boardH * 0.62); cardW = Math.floor(cardH / 1.38); }
+    computeStep();
+  }
+  /* Spread cards as far as the deepest column allows, so the visible strip
+     of an overlapped card shows the pill plus as much of the face below it
+     as possible. As a column grows deeper, fit shrinks the step to match.
+     Called again in render() once the slots row has its real height (on the
+     first render the board still measures tall, before the slots are built,
+     which would spread the columns past the bottom of the board). */
+  function computeStep() {
+    var boardH = $('board').clientHeight || 300;
     var maxLen = 1, i;
     for (i = 0; i < 8; i++) if (state.cols[i].length > maxLen) maxLen = state.cols[i].length;
-    /* spread cards to fill the board (faces stay visible), leaving room to grow to ~10 deep */
     var spread = Math.floor((boardH - cardH) / 8);
     var fit = maxLen > 1 ? Math.floor((boardH - cardH) / (maxLen - 1)) : spread;
-    step = Math.max(14, Math.min(Math.round(cardH * 0.98), spread, fit));
+    step = Math.max(14, Math.min(Math.round(cardH * 0.98), fit));
   }
 
   function legalDestKeys() {
@@ -934,13 +946,18 @@
     el.style.width = cardW + 'px'; el.style.height = cardH + 'px';
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', SUITS[c.s].sym + RANK_LABEL[c.r] + ' ' + NAMES[c.r]);
-    /* Big single-line rank+suit pill: stays visible even when cards overlap
-       in a deep column. ~18px on a phone (card ~43px wide, "13♠" still fits),
-       capped on desktop so it doesn't cover the face. No name strip on the
-       card — names live in the picker, leaderboard, messages and aria-label. */
+    /* Big single-line rank+suit pill in its own header band at the top of
+       the card: ~18px on a phone (card ~43px wide, "13♠" still fits),
+       capped on desktop. The face photo fills only the area below that
+       band, centred there (object-position 50% 40%), same scale/position
+       for all 13 faces, so the pill never covers the face. No name strip
+       on the card — names live in the picker, leaderboard, messages and
+       aria-label. */
     var fs = Math.max(16, Math.min(30, Math.round(cardW * 0.42)));
+    var headerH = fs + 7; /* pill height (line 1.05em + padding + 2px top) + a little air */
     el.innerHTML =
-      '<img src="' + faceSrc(c.r) + '" alt="' + NAMES[c.r] + '" draggable="false" />' +
+      '<img src="' + faceSrc(c.r) + '" alt="' + NAMES[c.r] + '" draggable="false" ' +
+      'style="top:' + headerH + 'px;height:calc(100% - ' + headerH + 'px)" />' +
       '<div class="corner" style="font-size:' + fs + 'px"><span class="rk">' + RANK_LABEL[c.r] + '</span>' +
       '<span class="st" style="font-size:' + Math.round(fs * 0.95) + 'px">' + SUITS[c.s].sym + '</span></div>';
     if (opts && opts.selected) el.className += ' selected';
@@ -1016,7 +1033,8 @@
       }
     });
 
-    /* board */
+    /* board (re-measure step now that the slots row is sized) */
+    computeStep();
     var board = $('board'); board.innerHTML = '';
     board.style.width = totalW + 'px'; board.style.margin = '4px auto 0';
     for (i = 0; i < 8; i++) {
