@@ -149,6 +149,9 @@
   .winStats div { margin: 0 16px; text-align: center; }
   .winStats b { display: block; font-size: 26px; color: #15803d; }
   .winStats span { font-size: 12px; color: #6b7280; }
+  .winRank { text-align: center; font-size: 17px; font-weight: 800; color: #15803d;
+    background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 999px;
+    padding: 8px 12px; margin: 10px 0 2px; }
   #confetti { position: fixed; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 60; overflow: hidden; }
   .confettiPiece { position: absolute; top: -16px; width: 9px; height: 14px; border-radius: 2px; }
 </style>
@@ -244,7 +247,7 @@
       <p><b>操作：</b>點一下牌選取（合法位置會亮黃框），再點目的地移動。再點一次已選的牌，會自動移到最好的位置（完成堆優先）。如果點到不能移的地方，選取會取消，並在下方說明不能移的原因；點另一張可搬的牌則會改選那張。</p>
       <p><b>簡單局：</b>每一局發牌前都先用求解器驗證過，保證有解。「提示」也是求解器算出的下一步。</p>
       <p><b>自動收牌：</b>只自動收「安全的牌」——A、2 一定自動收；其他牌要等到異色小 1 點的牌也快收完、不再需要它當底座接牌時，才會自動往上收（收的時候會閃兩下、飛上去、再閃一下）。所以有時能收的牌會先留在牌桌上，那是留著當底座用的，不是壞掉；想先收也可以自己點它往上。可在牌桌上方開關自動收牌。</p>
-      <p><b>成績紀錄：</b>完成一局後，成績和開始玩的時間會存到伺服器排行榜，全家人都看得到誰幾點開始玩的。</p>
+      <p><b>成績紀錄：</b>完成一局後，成績和開始玩的時間會存到伺服器排行榜，全家人都看得到誰幾點開始玩的。過關畫面也會顯示這次成績在全部排行第幾名、約前百分之幾（以完成時間排名，越快名次越前面）。</p>
     </div>
     <div class="rankLegend" id="rankLegend2"></div>
     <div class="sheetBtns"><button id="btnHelpClose" type="button" class="primary">知道了</button></div>
@@ -261,6 +264,7 @@
       <div><b id="winMoves">0</b><span>步數</span></div>
     </div>
     <p class="sub" id="winWhen" style="margin:6px 0 2px"></p>
+    <p class="winRank" id="winRank" style="display:none"></p>
     <div id="winNote"></div>
     <div class="sheetBtns">
       <button id="btnWinBoard" type="button">排行榜</button>
@@ -517,6 +521,8 @@
   }
 
   function newGame(no) {
+    winRankToken++; winRankRecordId = '';
+    if (winRankTimer) { clearTimeout(winRankTimer); winRankTimer = null; }
     dealNo = no;
     state = genEasyDeal(no);
     moves = 0; seconds = 0; started = false; won = false; savedWin = false; winSaveState = ''; gameStartedAt = null;
@@ -1348,6 +1354,9 @@
   var serverOff = false, lbError = false;      /* true when Firestore rules reject the freecell collection */
   var lbErrorInfo = '';       /* human-readable reason for the last leaderboard failure */
   var lbCache = null, lbCacheAt = 0;
+  var lastKnownRecords = [];  /* last leaderboard records seen; survives lbCache clears for rank estimates */
+  var winRankToken = 0, winRankSeconds = 0, winRankRecordId = '';
+  var winRankTimer = null, winRankQuerySeq = 0, winRankRefreshedAfterSave = false;
   var winSaveState = '';      /* '' | 'saving' | 'retrying' | 'saved' | 'local' | 'error' */
   var winSaveError = '', winRetryCount = 0;
 
@@ -1408,7 +1417,7 @@
     if (rec.startedAt) body.fields.startedAt = { timestampValue: rec.startedAt };
     var retryDelays = [2000, 5000, 10000];
     function fail(err, n) {
-      if (err && err.status === 403) { serverOff = true; winSaveState = 'local'; showWinNote(); return; }
+      if (err && err.status === 403) { serverOff = true; winSaveState = 'local'; showWinNote(); onWinSaveSettled(rec, false); return; }
       if (isRetryable(err) && n < retryDelays.length) {
         winSaveState = 'retrying'; winRetryCount = n + 1; showWinNote();
         setTimeout(function () { attempt(n + 1); }, retryDelays[n]);
@@ -1416,6 +1425,7 @@
         if (err) err.retries = n;
         winSaveError = describeServerError(err);
         winSaveState = 'error'; showWinNote();
+        onWinSaveSettled(rec, false);
       }
     }
     function attempt(n) {
@@ -1430,6 +1440,7 @@
           pendingRecords = pendingRecords.filter(function (r) { return recordId(r) !== recordId(rec); });
           winSaveState = 'saved';
           showWinNote();
+          onWinSaveSettled(rec, true);
           return;
         }
         fail(httpError(res.status), n);
@@ -1500,6 +1511,11 @@
             partial: !(res[0].ok && res[1].ok)
           };
           if (res[0].ok && res[1].ok) { lbCache = data; lbCacheAt = Date.now(); }
+          var seenIds = {}, known = [], all = data.fastest.concat(data.recent);
+          for (var ki = 0; ki < all.length; ki++) {
+            if (!seenIds[all[ki].id]) { seenIds[all[ki].id] = true; known.push(all[ki]); }
+          }
+          lastKnownRecords = known;
           return data;
         }
         var err = res[0].err || res[1].err;
@@ -1618,6 +1634,113 @@
     else if (winSaveState === 'error') msg = '連不上伺服器：' + winSaveError + '。成績先記在本機（先不要關閉這一頁），打開排行榜時會自動再試一次。';
     $('winNote').innerHTML = msg ? '<div class="lbNote">' + msg + '</div>' : '';
   }
+  /* ---- win rank: 第幾名／共幾筆，約前百分之幾 (by seconds, fastest = #1;
+     ties share the better rank: rank = strictly-faster count + 1) ----
+     Exact numbers come from two Firestore aggregation count queries
+     (seconds < mine, and total) — bounded, no collection read, so the
+     free-tier quota cost stays tiny. A provisional estimate from records
+     already known locally shows immediately; the exact line replaces it
+     in place. If aggregation fails (blocked network, rules), the local
+     estimate stays, labelled 約； with nothing to estimate from, the line
+     hides instead of guessing. */
+  function showWinRankLine(text) {
+    var el = $('winRank');
+    if (!text) { el.style.display = 'none'; el.textContent = ''; return; }
+    el.textContent = text;
+    el.style.display = 'block';
+  }
+  function formatWinRank(rank, total, approx) {
+    var pct = Math.min(100, Math.max(1, Math.ceil(rank / total * 100)));
+    var medal = rank === 1 ? '🥇 ' : rank === 2 ? '🥈 ' : rank === 3 ? '🥉 ' : '';
+    return medal + (approx ? '全部排行約第 ' : '全部排行第 ') + rank +
+      (approx ? ' 名／共約 ' : ' 名／共 ') + total + ' 筆，約前 ' + pct + '%';
+  }
+  function estimateWinRank(mySeconds) {
+    var pool = mergedRecords(lastKnownRecords), faster = 0, selfInPool = false, i;
+    for (i = 0; i < pool.length; i++) {
+      if (pool[i].seconds < mySeconds) faster++;
+      if (winRankRecordId && pool[i].id === winRankRecordId) selfInPool = true;
+    }
+    var total = pool.length + (selfInPool ? 0 : 1);
+    if (total <= 1) return null; /* only this result known: no honest estimate */
+    return { rank: faster + 1, total: total };
+  }
+  function aggregationCount(lessThanSeconds) {
+    var sq = { from: [{ collectionId: 'freecell' }] };
+    if (lessThanSeconds != null) {
+      sq.where = { fieldFilter: {
+        field: { fieldPath: 'seconds' }, op: 'LESS_THAN',
+        value: { integerValue: String(lessThanSeconds) }
+      } };
+    }
+    return fetchWithTimeout(FB_BASE + ':runAggregationQuery?key=' + FB_KEY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredAggregationQuery: {
+        structuredQuery: sq,
+        aggregations: [{ count: {}, alias: 'cnt' }]
+      } })
+    }, 15000).then(function (res) {
+      if (!res.ok) throw httpError(res.status);
+      return res.json();
+    }).then(function (rows) {
+      for (var i = 0; i < rows.length; i++) {
+        var f = rows[i].result && rows[i].result.aggregateFields;
+        if (f && f.cnt) {
+          var v = f.cnt.integerValue != null ? f.cnt.integerValue : f.cnt.doubleValue;
+          return parseInt(v, 10) || 0;
+        }
+      }
+      throw new Error('no count in aggregation response');
+    });
+  }
+  /* selfCounted: this result is already in the server total (save confirmed
+     before the query). Otherwise it still counts toward 共 M 筆， so add 1. */
+  function fetchExactWinRank(token, selfCounted) {
+    if (token !== winRankToken) return;
+    var seq = ++winRankQuerySeq;
+    Promise.all([aggregationCount(winRankSeconds), aggregationCount(null)])
+      .then(function (res) {
+        if (token !== winRankToken || seq !== winRankQuerySeq) return;
+        var rank = res[0] + 1;
+        var total = selfCounted ? res[1] : res[1] + 1;
+        if (total < rank) total = rank;
+        showWinRankLine(formatWinRank(rank, total, false));
+      })
+      .catch(function () {
+        if (token !== winRankToken || seq !== winRankQuerySeq) return;
+        var est = estimateWinRank(winRankSeconds);
+        showWinRankLine(est ? formatWinRank(est.rank, est.total, true) : '');
+      });
+  }
+  function startWinRank(mySeconds, recId, willSave) {
+    winRankToken++;
+    var token = winRankToken;
+    winRankSeconds = mySeconds;
+    winRankRecordId = recId || '';
+    winRankRefreshedAfterSave = false;
+    if (winRankTimer) { clearTimeout(winRankTimer); winRankTimer = null; }
+    var est = estimateWinRank(mySeconds);
+    showWinRankLine(est ? formatWinRank(est.rank, est.total, true) : '排名計算中…');
+    if (!willSave) { fetchExactWinRank(token, false); return; }
+    /* Wait for the save to settle so 共 M 筆 is exact, but never hang on it:
+       after 4s query anyway (counting this result ourselves), and refresh
+       once if the save lands later. */
+    winRankTimer = setTimeout(function () {
+      winRankTimer = null;
+      fetchExactWinRank(token, winSaveState === 'saved');
+    }, 4000);
+  }
+  function onWinSaveSettled(rec, savedOk) {
+    if (!winRankRecordId || recordId(rec) !== winRankRecordId) return;
+    if (winRankTimer) {
+      clearTimeout(winRankTimer); winRankTimer = null;
+      fetchExactWinRank(winRankToken, savedOk);
+    } else if (savedOk && !winRankRefreshedAfterSave) {
+      winRankRefreshedAfterSave = true;
+      fetchExactWinRank(winRankToken, true);
+    }
+  }
   function confetti() {
     var wrap = $('confetti'); wrap.innerHTML = '';
     var colors = ['#f59e0b', '#22c55e', '#ef4444', '#38bdf8', '#f472b6', '#fde68a'];
@@ -1650,19 +1773,22 @@
     confetti();
     var finishedAt = new Date();
     var startedAtDate = gameStartedAt || new Date(finishedAt.getTime() - seconds * 1000);
+    var mySeconds = Math.max(1, seconds), winRec = null;
     if (player && !savedWin) {
       savedWin = true;
-      saveRecord({
+      winRec = {
         faceIndex: player.faceIndex, name: player.name,
-        seconds: Math.max(1, seconds), moves: moves, dealNo: dealNo,
+        seconds: mySeconds, moves: moves, dealNo: dealNo,
         createdAt: finishedAt.toISOString(), startedAt: startedAtDate.toISOString()
-      });
+      };
+      saveRecord(winRec);
     }
     $('winTitle').textContent = player ? player.name + ' 全部收回家了！' : '全部收回家了！';
     $('winSub').textContent = '52 張家人牌都回到完成堆了。';
     $('winTime').textContent = fmtTime(seconds);
     $('winMoves').textContent = moves;
     $('winWhen').textContent = '開始時間：' + fmtPlayedAt(startedAtDate.toISOString()) + '（台北時間）';
+    startWinRank(mySeconds, winRec ? recordId(winRec) : '', !!winRec);
     showWinNote();
     setTimeout(function () { openOverlay('winOverlay'); }, 900);
   }
