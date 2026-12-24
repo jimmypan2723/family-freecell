@@ -38,8 +38,8 @@
   .slotGroup { display: flex; }
   .slot { position: relative; border-radius: 7px; border: 2px dashed rgba(255,255,255,.45); background: rgba(0,0,0,.18);
     display: flex; align-items: center; justify-content: center; flex: none; }
-  .slot .ghost { font-size: 26px; opacity: .5; }
-  .slot .nextHint { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 10px; color: rgba(255,255,255,.75); }
+  .slot .ghost { font-size: 26px; opacity: .55; line-height: 1; }
+  .slot .nextHint { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-weight: 800; color: rgba(255,255,255,.92); line-height: 1.1; }
   .slot.legal { border-color: #fbbf24; border-style: solid; box-shadow: 0 0 0 2px rgba(251,191,36,.55), 0 0 14px rgba(251,191,36,.6); }
   .slot.hintDest { border-color: #38bdf8; border-style: solid; box-shadow: 0 0 0 3px rgba(56,189,248,.7); }
   #slotLabels { display: flex; align-items: center; font-size: 11px; color: #bbf7d0; margin-top: 2px; }
@@ -58,14 +58,12 @@
     box-shadow: 0 1px 3px rgba(0,0,0,.45); border: 2px solid #1f2937; }
   .card.red { border-color: #dc2626; }
   .card img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; pointer-events: none; }
-  .card .corner { position: absolute; top: 1px; left: 1px; background: rgba(255,255,255,.92); border-radius: 5px;
-    padding: 1px 3px; line-height: 1.1; white-space: nowrap; font-weight: 800; pointer-events: none; text-align: center; }
+  .card .corner { position: absolute; top: 2px; left: 2px; background: rgba(255,255,255,.96); border-radius: 6px;
+    padding: 1px 3px 2px; line-height: 1.05; white-space: nowrap; font-weight: 900; letter-spacing: -0.03em;
+    pointer-events: none; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
   .card .corner .rk { display: inline; }
   .card .corner .st { display: inline; margin-left: 1px; }
   .card.red .corner { color: #dc2626; } .card.black .corner { color: #111827; }
-  .card .nameTag { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.88); color: #111827;
-    text-align: center; font-weight: 700; line-height: 1.25; pointer-events: none; white-space: nowrap; }
-  .card.red .nameTag { color: #b91c1c; }
   .card.selected { box-shadow: 0 0 0 3px #fbbf24, 0 6px 14px rgba(0,0,0,.5); }
   .card.hintSrc { box-shadow: 0 0 0 3px #38bdf8, 0 0 16px rgba(56,189,248,.85); }
   .card.shake { animation: shake .3s; }
@@ -936,12 +934,15 @@
     el.style.width = cardW + 'px'; el.style.height = cardH + 'px';
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', SUITS[c.s].sym + RANK_LABEL[c.r] + ' ' + NAMES[c.r]);
-    var fs = Math.max(11, Math.round(cardW * 0.30));
+    /* Big single-line rank+suit pill: stays visible even when cards overlap
+       in a deep column. ~18px on a phone (card ~43px wide, "13♠" still fits),
+       capped on desktop so it doesn't cover the face. No name strip on the
+       card — names live in the picker, leaderboard, messages and aria-label. */
+    var fs = Math.max(16, Math.min(30, Math.round(cardW * 0.42)));
     el.innerHTML =
       '<img src="' + faceSrc(c.r) + '" alt="' + NAMES[c.r] + '" draggable="false" />' +
       '<div class="corner" style="font-size:' + fs + 'px"><span class="rk">' + RANK_LABEL[c.r] + '</span>' +
-      '<span class="st" style="font-size:' + Math.round(fs * 0.85) + 'px">' + SUITS[c.s].sym + '</span></div>' +
-      '<div class="nameTag" style="font-size:' + Math.max(10, Math.round(cardW * 0.24)) + 'px">' + NAMES[c.r] + '</div>';
+      '<span class="st" style="font-size:' + Math.round(fs * 0.95) + 'px">' + SUITS[c.s].sym + '</span></div>';
     if (opts && opts.selected) el.className += ' selected';
     if (opts && opts.hint) el.className += ' hintSrc';
     return el;
@@ -979,7 +980,8 @@
         fc.setAttribute('data-kind', 'freeCard'); fc.setAttribute('data-idx', i);
         fs2.appendChild(fc);
       } else {
-        fs2.innerHTML = '<span class="ghost" style="color:#fff">空</span>';
+        fs2.innerHTML = '<span class="ghost" style="color:#fff;font-size:' +
+          Math.max(20, Math.min(40, Math.round(cardW * 0.52))) + 'px">空</span>';
       }
       slots.appendChild(fs2);
     }
@@ -992,8 +994,9 @@
         fe.setAttribute('data-kind', 'foundCard'); fe.setAttribute('data-idx', i);
         fd.appendChild(fe);
       } else {
-        fd.innerHTML = '<span class="ghost" style="color:' + (SUITS[i].red ? '#fca5a5' : '#e5e7eb') + '">' + SUITS[i].sym + '</span>' +
-          '<span class="nextHint">A ' + NAMES[1] + '</span>';
+        fd.innerHTML = '<span class="ghost" style="color:' + (SUITS[i].red ? '#fca5a5' : '#e5e7eb') +
+          ';font-size:' + Math.max(24, Math.min(46, Math.round(cardW * 0.62))) + 'px">' + SUITS[i].sym + '</span>' +
+          '<span class="nextHint" style="font-size:' + Math.max(15, Math.min(26, Math.round(cardW * 0.38))) + 'px">A</span>';
       }
       slots.appendChild(fd);
     }
