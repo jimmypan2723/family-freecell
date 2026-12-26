@@ -71,7 +71,10 @@
      (or block taps on) the message / button rows below it. */
   #board { position: relative; z-index: 0; overflow: hidden; margin-top: 4px; }
   .col { position: absolute; top: 0; }
-  .colBase { position: absolute; top: 0; left: 0; border-radius: 7px; border: 2px dashed rgba(255,255,255,.35); background: rgba(0,0,0,.12); }
+  .colBase { position: absolute; top: 0; left: 0; border-radius: 7px; border: 2px dashed rgba(255,255,255,.35); background: rgba(0,0,0,.12);
+    display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+  .colBase .baseHint { font-weight: 800; color: #fde68a; text-align: center; line-height: 1.2; }
+  .colBase.hintDest .baseHint { color: #bae6fd; }
   .colBase.legal { border-color: #fbbf24; border-style: solid; box-shadow: 0 0 0 2px rgba(251,191,36,.55), 0 0 14px rgba(251,191,36,.6); }
   .colBase.hintDest { border-color: #38bdf8; border-style: solid; box-shadow: 0 0 0 3px rgba(56,189,248,.7); }
 
@@ -89,7 +92,30 @@
   .card .corner .st { display: inline; margin-left: 1px; }
   .card.red .corner { color: #dc2626; } .card.black .corner { color: #111827; }
   .card.selected { box-shadow: 0 0 0 3px #fbbf24, 0 6px 14px rgba(0,0,0,.5); }
-  .card.hintSrc { box-shadow: 0 0 0 3px #38bdf8, 0 0 16px rgba(56,189,248,.85); }
+  /* Legal destination / hint destination must glow on the TOP CARD of the
+     destination column, wherever it sits on the board. Glowing only the
+     column base (.colBase.legal) is invisible for a non-empty column —
+     the base is underneath the whole column — so only the top row
+     （暫存格/完成堆） and empty columns ever appeared highlighted, and a
+     connectable card in a middle column showed no hint at all. */
+  .card.legalDest { border-color: #b45309; box-shadow: 0 0 0 3px #fbbf24, 0 0 16px rgba(251,191,36,.9);
+    animation: legalPulse .85s ease-in-out infinite alternate; }
+  @keyframes legalPulse {
+    from { box-shadow: 0 0 0 3px #fbbf24, 0 0 8px rgba(251,191,36,.65); }
+    to { box-shadow: 0 0 0 5px #f59e0b, 0 0 22px rgba(251,191,36,1); }
+  }
+  .card.hintSrc { border-color: #0284c7; box-shadow: 0 0 0 3px #38bdf8, 0 0 16px rgba(56,189,248,.85); }
+  .card.hintDestCard { border-color: #0284c7; box-shadow: 0 0 0 4px #38bdf8, 0 0 20px rgba(56,189,248,.95);
+    animation: hintDestPulse .85s ease-in-out infinite alternate; }
+  @keyframes hintDestPulse {
+    from { box-shadow: 0 0 0 3px #38bdf8, 0 0 10px rgba(56,189,248,.7); }
+    to { box-shadow: 0 0 0 6px #0284c7, 0 0 26px rgba(56,189,248,1); }
+  }
+  .card .destBadge { position: absolute; left: 50%; bottom: 3px; margin-left: -19px; width: 38px;
+    text-align: center; font-size: 12px; font-weight: 900; line-height: 1.35; border-radius: 999px;
+    pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+  .card .destBadge.legal { background: #f59e0b; color: #451a03; }
+  .card .destBadge.hint { background: #0284c7; color: #fff; }
   .card.shake { animation: shake .3s; }
   @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
   /* auto-collect: flash twice in place, fly up, flash once on arrival */
@@ -107,7 +133,7 @@
     100% { box-shadow: 0 1px 3px rgba(0,0,0,.45); filter: brightness(1); transform: scale(1); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .card.shake, .card.collectFlash, .card.arriveFlash { animation: none; }
+    .card.shake, .card.collectFlash, .card.arriveFlash, .card.legalDest, .card.hintDestCard { animation: none; }
     .card.flyCard { transition: none; }
   }
 
@@ -286,7 +312,7 @@
       <p><b>接牌：</b>牌桌上只能把牌接到<b>大 1 點、顏色相反</b>的牌下面（紅 ♥♦、黑 ♠♣ 交替），例如紅色 6 晨晨可以接在黑色 7 雅莉下面。整串依序排好的牌可以一起搬，簡單模式不限張數（例如紅 12 這一串可以直接接到黑 13 下面）。</p>
       <p><b>暫存格：</b>左上角 4 格，每格可暫放 1 張。</p>
       <p><b>空欄：</b>任何牌或牌串都可以放進空欄。</p>
-      <p><b>操作：</b>點一下牌選取（合法位置會亮黃框），再點目的地移動。再點一次已選的牌，會自動移到最好的位置（完成堆優先）。如果點到不能移的地方，選取會取消，並在下方說明不能移的原因；點另一張可搬的牌則會改選那張。</p>
+      <p><b>操作：</b>點一下牌選取，合法位置會亮黃框——不只左上方暫存格，牌桌中間能接的那張牌也會亮黃框並標「可接」，再點目的地移動。再點一次已選的牌，會自動移到最好的位置（完成堆優先）。如果點到不能移的地方，選取會取消，並在下方說明不能移的原因；點另一張可搬的牌則會改選那張。</p>
       <p><b>簡單局：</b>每一局發牌前都先用求解器驗證過，保證有解。「提示」也是求解器算出的下一步。</p>
       <p><b>自動收牌：</b>只自動收「安全的牌」——A、2 一定自動收；其他牌要等到異色小 1 點的牌也快收完、不再需要它當底座接牌時，才會自動往上收（收的時候會閃兩下、飛上去、再閃一下）。所以有時能收的牌會先留在牌桌上，那是留著當底座用的，不是壞掉；想先收也可以自己點它往上。可在牌桌上方開關自動收牌。</p>
       <p><b>成績紀錄：</b>完成一局後，成績和開始玩的時間會存到伺服器排行榜，全家人都看得到誰幾點開始玩的。過關畫面也會顯示這次成績在全部排行第幾名、約前百分之幾（以完成時間排名，越快名次越前面）。</p>
@@ -900,7 +926,11 @@ function faceSrcForPerson(personId) { return FACE_DATA[personId] || ''; }
   }
 
   /* ---------------- hint ---------------- */
-  function findHint() {
+  /* Every legal move on the whole board — any tableau column (middle ones
+     included), sequences of any length, free cells, foundations — scored
+     best-first. Tableau connections onto a card outscore parking in a
+     free cell （左上方暫存格）, which is only ever the last resort here. */
+  function findHintOptions() {
     var options = [], i, j, k, c;
     function add(score, srcType, srcIndex, srcStart, destType, destIndex, text) {
       options.push({ score: score, srcType: srcType, srcIndex: srcIndex, srcStart: srcStart,
@@ -943,9 +973,42 @@ function faceSrcForPerson(personId) { return FACE_DATA[personId] || ''; }
         }
       }
     }
-    if (!options.length) return null;
     options.sort(function (a, b) { return b.score - a.score; });
-    return options[0];
+    return options;
+  }
+  function findHint() {
+    var options = findHintOptions();
+    return options.length ? options[0] : null;
+  }
+  /* If the solver's first step merely parks a card in a free cell （左上方）
+     or an empty column while some card on the board can connect straight
+     onto another card (e.g. in a middle column), prefer that connection —
+     but only when the solver verifies the position is still solvable
+     after it, so the hint keeps its guarantee. Bounded: at most three
+     candidates, each with a small solver budget. */
+  function preferConnectionHint(mv) {
+    var parks = mv.t === 'free' || (mv.t === 'col' && !state.cols[mv.dj].length);
+    if (!parks) return mv;
+    var options = findHintOptions(), tried = 0, i;
+    for (i = 0; i < options.length && tried < 3; i++) {
+      var o = options[i];
+      if (o.destType !== 'col' || !state.cols[o.destIndex].length) continue;
+      var srcCard, len;
+      if (o.srcType === 'free') { srcCard = state.free[o.srcIndex]; len = 1; }
+      else { srcCard = state.cols[o.srcIndex][o.srcStart]; len = state.cols[o.srcIndex].length - o.srcStart; }
+      if (!srcCard) continue;
+      var next = cloneState(state), moved;
+      if (o.srcType === 'free') { moved = [next.free[o.srcIndex]]; next.free[o.srcIndex] = null; }
+      else moved = next.cols[o.srcIndex].splice(o.srcStart);
+      next.cols[o.destIndex] = next.cols[o.destIndex].concat(moved);
+      tried++;
+      var res = solveState(next, 20000, 600);
+      if (res.sol) {
+        return { t: 'col', from: o.srcType, ci: o.srcIndex, fi: o.srcIndex,
+                 start: o.srcStart, dj: o.destIndex, card: srcCard, len: len };
+      }
+    }
+    return mv;
   }
 
   /* ---------------- layout + render ---------------- */
@@ -1094,6 +1157,11 @@ function faceSrcForPerson(personId) { return FACE_DATA[personId] || ''; }
       '<span class="st" style="font-size:' + Math.round(fs * 0.95) + 'px">' + SUITS[c.s].sym + '</span></div>';
     if (opts && opts.selected) el.className += ' selected';
     if (opts && opts.hint) el.className += ' hintSrc';
+    if (opts && opts.legalDest) el.className += ' legalDest';
+    if (opts && opts.hintDest) el.className += ' hintDestCard';
+    if (opts && opts.badge) {
+      el.innerHTML += '<div class="destBadge ' + (opts.badgeKind || 'legal') + '">' + opts.badge + '</div>';
+    }
     return el;
   }
 
@@ -1129,8 +1197,10 @@ function faceSrcForPerson(personId) { return FACE_DATA[personId] || ''; }
         fc.setAttribute('data-kind', 'freeCard'); fc.setAttribute('data-idx', i);
         fs2.appendChild(fc);
       } else {
+        var freeHintDest = hintMark && hintMark.destType === 'free' && hintMark.destIndex === i;
         fs2.innerHTML = '<span class="ghost" style="color:#fff;font-size:' +
-          Math.max(20, Math.min(40, Math.round(cardW * 0.52))) + 'px">空</span>';
+          Math.max(20, Math.min(40, Math.round(cardW * 0.52))) + 'px">' +
+          (freeHintDest ? '放這' : legal['free' + i] ? '可放' : '空') + '</span>';
       }
       slots.appendChild(fs2);
     }
@@ -1138,7 +1208,13 @@ function faceSrcForPerson(personId) { return FACE_DATA[personId] || ''; }
       var fd = slotEl('found', i);
       if (state.found[i] > 0) {
         var top = card(state.found[i], i);
-        var fe = makeCardEl(top, {});
+        var foundHintDest = !!(hintMark && hintMark.destType === 'found' && hintMark.destIndex === i);
+        var fe = makeCardEl(top, {
+          legalDest: !!legal['found' + i],
+          hintDest: foundHintDest,
+          badge: foundHintDest ? '放這' : legal['found' + i] ? '可收' : null,
+          badgeKind: foundHintDest ? 'hint' : 'legal'
+        });
         fe.style.top = '-2px'; fe.style.left = '-2px';
         fe.setAttribute('data-kind', 'foundCard'); fe.setAttribute('data-idx', i);
         fd.appendChild(fe);
@@ -1180,13 +1256,28 @@ function faceSrcForPerson(personId) { return FACE_DATA[personId] || ''; }
       if (legal['col' + i]) base.className += ' legal';
       if (hintMark && hintMark.destType === 'col' && hintMark.destIndex === i) base.className += ' hintDest';
       base.setAttribute('data-kind', 'colBase'); base.setAttribute('data-idx', i);
-      colEl.appendChild(base);
       var col = state.cols[i];
+      if (!col.length && (legal['col' + i] ||
+          (hintMark && hintMark.destType === 'col' && hintMark.destIndex === i))) {
+        base.innerHTML = '<span class="baseHint" style="font-size:' +
+          Math.max(14, Math.min(22, Math.round(cardW * 0.34))) + 'px">' +
+          (hintMark && hintMark.destType === 'col' && hintMark.destIndex === i ? '放這裡' : '可放') + '</span>';
+      }
+      colEl.appendChild(base);
       for (j = 0; j < col.length; j++) {
         var isSel = selected && selected.type === 'col' && selected.index === i && j >= selected.start;
-        var isHint = hintMark && ((hintMark.srcType === 'col' && hintMark.srcIndex === i && j >= hintMark.srcStart) ||
-          (hintMark.destType === 'col' && hintMark.destIndex === i && j === col.length - 1));
-        var el = makeCardEl(col[j], { selected: isSel, hint: isHint });
+        /* Source sequence and destination are marked differently, and the
+           destination mark goes on the column's top card itself — the card
+           in the middle of the board that the moving card connects onto —
+           not just on the hidden column base underneath it. */
+        var isHintSrc = !!(hintMark && hintMark.srcType === 'col' && hintMark.srcIndex === i && j >= hintMark.srcStart);
+        var isHintDest = !!(hintMark && hintMark.destType === 'col' && hintMark.destIndex === i && j === col.length - 1);
+        var isLegalDest = !!(legal['col' + i] && j === col.length - 1);
+        var el = makeCardEl(col[j], {
+          selected: isSel, hint: isHintSrc, legalDest: isLegalDest, hintDest: isHintDest,
+          badge: isHintDest ? '放這' : isLegalDest ? '可接' : null,
+          badgeKind: isHintDest ? 'hint' : 'legal'
+        });
         el.style.top = (j * step) + 'px';
         el.style.zIndex = j + 1;
         if (isSel) { el.style.webkitTransform = 'translateY(-4px)'; el.style.transform = 'translateY(-4px)'; }
@@ -1401,7 +1492,7 @@ function faceSrcForPerson(personId) { return FACE_DATA[personId] || ''; }
     setTimeout(function () {
       var res = solveState(state, 60000, 2500);
       if (res.sol && res.sol.length) {
-        var mv = res.sol[0], c = mv.card;
+        var mv = preferConnectionHint(res.sol[0]), c = mv.card;
         selected = null;
         hintMark = {
           srcType: mv.from,
